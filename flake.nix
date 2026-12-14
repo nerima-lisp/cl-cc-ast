@@ -23,7 +23,14 @@
     # cl-weave is: a bare `github:nerima-lisp/cl-nix-forge` follows its
     # default branch.
     cl-nix-forge = {
-      url = "github:nerima-lisp/cl-nix-forge/v0.7.1";
+      url = "github:nerima-lisp/cl-nix-forge/v0.8.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.orgsite.follows = "orgsite";
+    };
+
+    # Renders docs/ into the site that `packages.docs` builds.
+    orgsite = {
+      url = "github:nerima-lisp/orgsite/v0.1.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -39,6 +46,7 @@
       nixpkgs,
       cl-weave,
       cl-nix-forge,
+      orgsite,
       treefmt-nix,
       ...
     }:
@@ -66,7 +74,7 @@
       # treefmt drives `nix fmt` and the `checks.<system>.formatting` gate.
       # Scope is Nix only: nixfmt (RFC-style) is a zero-footgun, low-diff
       # formatter, whereas YAML formatters mangle the GitHub Actions `on:`
-      # key and Markdown reformatting would churn the whole docs tree.
+      # key and Org reformatting would churn the whole docs tree.
       treefmtEval = forAllSystems (
         system:
         treefmt-nix.lib.evalModule nixpkgs.legacyPackages.${system} {
@@ -98,29 +106,16 @@
           };
           default = cl-cc-ast;
 
-          # Rendered documentation site (Material for MkDocs).
-          # Build fully offline: Material for MkDocs bundles all of its assets,
-          # so no network access is required inside the Nix sandbox. --strict
-          # promotes broken links and unlisted pages to build failures.
-          docs = pkgs.stdenvNoCC.mkDerivation {
+          # Rendered documentation site. `orgsite build` fails on a broken link,
+          # a page missing from the nav in docs/orgsite.org, or unsupported
+          # Org syntax.
+          docs = cl.mkOrgsiteDocs {
+            root = ./docs;
+            orgsite = orgsite.packages.${system}.default;
             pname = "cl-cc-ast-docs";
             inherit version;
-            src = pkgs.lib.fileset.toSource {
-              root = ./docs;
-              fileset = pkgs.lib.fileset.unions [
-                ./docs/mkdocs.yml
-                ./docs/src
-              ];
-            };
-            nativeBuildInputs = [ pkgs.python3Packages.mkdocs-material ];
-            buildPhase = ''
-              runHook preBuild
-              mkdocs build --strict --config-file mkdocs.yml --site-dir "$out"
-              runHook postBuild
-            '';
-            dontInstall = true;
             meta = {
-              description = "Rendered MkDocs (Material) documentation for cl-cc-ast";
+              description = "Documentation for cl-cc-ast";
               homepage = "https://github.com/nerima-lisp/cl-cc-ast";
               license = pkgs.lib.licenses.mit;
             };
@@ -180,8 +175,8 @@
           feature-lint = cl.mkFeatureLintCheck {
             src = ./.;
             featureDefinitions = "nix/feature-dependencies.sexp";
-            glossary = "docs/src/reference/glossary.md";
-            glossaryHeadingPrefix = "## ";
+            glossary = "docs/src/reference/glossary.org";
+            glossaryHeadingPrefix = "* ";
             exportSurface = "t/export-surface.txt";
             mode = "strict";
             legacyInternalRefs = "t/legacy-internal-refs.sexp";
@@ -235,7 +230,7 @@
           # turning the formatter into an enforced CI gate.
           formatting = treefmtEval.${system}.config.build.check self;
 
-          # The docs package builds with `mkdocs --strict`, so a broken link or
+          # The docs package runs `orgsite build`, so a broken link or
           # a page missing from the nav fails the build. Without this the docs
           # are only ever built by the publish workflow, which runs after a
           # merge to main, meaning such a break surfaces as a failed deploy

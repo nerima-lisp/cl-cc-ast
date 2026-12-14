@@ -17,7 +17,7 @@
 ;;;; TEST-TIMEOUT-SECONDS is enforced in-process via SB-EXT:WITH-TIMEOUT, not
 ;;;; only by the shell `timeout` wrapper flake.nix's checks/apps run this
 ;;;; script under. A bare `sbcl --script run-tests.lisp` invocation outside
-;;;; Nix — the "Outside Nix" path documented in README.md — has no such
+;;;; Nix — the "Outside Nix" path documented in README.org — has no such
 ;;;; wrapper, so a hang (an infinite loop reached by a future node kind, say)
 ;;;; would otherwise block forever instead of failing loudly.
 
